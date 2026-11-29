@@ -17,10 +17,10 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Фиксированная модель (можно переопределить через OPENROUTER_MODEL в Secrets)
+# Фиксированная модель (можно поменять через OPENROUTER_MODEL в Secrets)
 DEFAULT_MODEL = str(st.secrets.get("OPENROUTER_MODEL", "google/gemini-2.5-flash"))
 
-# --- СОВРЕМЕННЫЙ МЕДИЦИНСКИЙ ДИЗАЙН ---
+# --- АДАПТИВНЫЙ ДИЗАЙН (ПОД ТЁМНУЮ И СВЕТЛУЮ ТЕМУ + МОБИЛЬНЫЕ) ---
 st.markdown(
     """
 <style>
@@ -30,73 +30,106 @@ html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .block-container {
-    padding-top: 1.5rem;
+    padding-top: 1.25rem;
     padding-bottom: 2.5rem;
-    max-width: 1120px;
+    max-width: 1080px;
 }
-.login-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 20px;
-    padding: 2rem 2.2rem;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
-    margin-top: 2rem;
+
+/* Спокойная бирюзовая кнопка вместо стандартной красной */
+button[kind="primary"],
+div[data-testid="stFormSubmitButton"] > button {
+    background-color: #0F766E !important;
+    border-color: #0F766E !important;
+    color: #FFFFFF !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+}
+button[kind="primary"]:hover,
+div[data-testid="stFormSubmitButton"] > button:hover {
+    background-color: #0D9488 !important;
+    border-color: #0D9488 !important;
+}
+
+/* Шапка экрана входа — мягкая, подстраивается под тему */
+.login-header {
+    background: var(--secondary-background-color);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 16px;
+    padding: 1.4rem 1.5rem;
+    margin-top: 1rem;
+    margin-bottom: 0.85rem;
 }
 .login-badge {
     display: inline-block;
-    background: #CCFBF1;
-    color: #0F766E;
+    background: rgba(20, 184, 166, 0.16);
+    color: #2DD4BF;
     font-size: 0.78rem;
     font-weight: 600;
     padding: 0.25rem 0.75rem;
     border-radius: 999px;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.7rem;
 }
+.login-header h2 {
+    margin: 0 0 0.4rem 0;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--text-color) !important;
+}
+.login-header p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.45;
+    color: var(--text-color);
+    opacity: 0.75;
+}
+
+/* Карточка визита */
 .visit-hero {
     background: linear-gradient(135deg, #0F766E 0%, #115E59 100%);
     color: #FFFFFF;
-    padding: 1.35rem 1.6rem;
+    padding: 1.25rem 1.45rem;
     border-radius: 16px;
-    margin-bottom: 1.1rem;
-    box-shadow: 0 8px 24px rgba(15, 118, 110, 0.16);
+    margin-bottom: 1rem;
 }
 .visit-hero h2 {
-    margin: 0 0 0.35rem 0;
-    font-size: 1.35rem;
+    margin: 0 0 0.3rem 0;
+    font-size: 1.25rem;
     font-weight: 700;
-    color: #FFFFFF;
+    color: #FFFFFF !important;
 }
 .visit-hero p {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     color: rgba(255, 255, 255, 0.88);
 }
 .meta-pills {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
-    margin-top: 0.85rem;
+    margin-top: 0.8rem;
 }
 .meta-pill {
     background: rgba(255, 255, 255, 0.16);
     border: 1px solid rgba(255, 255, 255, 0.24);
     color: #FFFFFF;
-    padding: 0.25rem 0.7rem;
+    padding: 0.25rem 0.65rem;
     border-radius: 999px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 500;
 }
+
+/* Этапы СПИН — адаптивные под тёмную/светлую тему */
 .spin-bar {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.6rem;
+    gap: 0.55rem;
     margin-bottom: 1rem;
 }
 .spin-step {
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
+    background: var(--secondary-background-color);
+    border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 12px;
-    padding: 0.65rem 0.8rem;
+    padding: 0.6rem 0.5rem;
     text-align: center;
 }
 .spin-step .letter {
@@ -105,62 +138,74 @@ html, body, [class*="css"] {
     height: 24px;
     line-height: 24px;
     border-radius: 999px;
-    background: #CCFBF1;
-    color: #0F766E;
+    background: rgba(20, 184, 166, 0.18);
+    color: #14B8A6;
     font-weight: 700;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     margin-bottom: 0.2rem;
 }
 .spin-step .label {
     display: block;
-    font-size: 0.78rem;
-    color: #475569;
+    font-size: 0.76rem;
+    color: var(--text-color);
+    opacity: 0.8;
     font-weight: 500;
 }
+
+/* Карточки оценок */
 .score-grid {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 0.6rem;
+    gap: 0.55rem;
     margin: 0.8rem 0 1.1rem 0;
 }
 .score-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
+    background: var(--secondary-background-color);
+    border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 12px;
-    padding: 0.75rem 0.5rem;
+    padding: 0.7rem 0.4rem;
     text-align: center;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 .score-card .val {
-    font-size: 1.45rem;
+    font-size: 1.35rem;
     font-weight: 700;
-    color: #0F766E;
+    color: #14B8A6;
 }
 .score-card .lbl {
-    font-size: 0.76rem;
-    color: #64748B;
+    font-size: 0.74rem;
+    color: var(--text-color);
+    opacity: 0.75;
     margin-top: 0.15rem;
 }
 .coach-box {
-    background: #F0FDFA;
-    border: 1px solid #99F6E4;
+    background: rgba(20, 184, 166, 0.12);
+    border: 1px solid rgba(20, 184, 166, 0.35);
     border-radius: 14px;
-    padding: 1rem 1.2rem;
-    margin-bottom: 1rem;
+    padding: 0.95rem 1.1rem;
+    margin-bottom: 0.9rem;
+    color: var(--text-color);
 }
 .msg-mp {
-    background: #F0FDFA;
-    border-left: 3px solid #0F766E;
+    background: rgba(20, 184, 166, 0.1);
+    border-left: 3px solid #14B8A6;
     padding: 0.55rem 0.85rem;
     border-radius: 0 10px 10px 0;
     margin-bottom: 0.45rem;
+    color: var(--text-color);
 }
 .msg-doc {
-    background: #F8FAFC;
-    border-left: 3px solid #94A3B8;
+    background: var(--secondary-background-color);
+    border-left: 3px solid rgba(148, 163, 184, 0.5);
     padding: 0.55rem 0.85rem;
     border-radius: 0 10px 10px 0;
     margin-bottom: 0.45rem;
+    color: var(--text-color);
+}
+
+/* Адаптация под экраны телефонов */
+@media (max-width: 640px) {
+    .spin-bar { grid-template-columns: repeat(2, 1fr); }
+    .score-grid { grid-template-columns: repeat(3, 1fr); }
 }
 </style>
 """,
@@ -520,12 +565,10 @@ def render_login() -> None:
     with center:
         st.markdown(
             """
-            <div class="login-card">
+            <div class="login-header">
                 <span class="login-badge">🩺 СПИН ИИ-Тренажёр</span>
-                <h2 style="margin:0 0 0.4rem 0;">Вход для сотрудников</h2>
-                <p style="color:#64748B; font-size:0.92rem; margin-bottom:1.2rem;">
-                    Введите ваше имя и пароль доступа к тренажёру (или пароль администратора для просмотра отчётов).
-                </p>
+                <h2>Вход для сотрудников</h2>
+                <p>Введите ваше имя и пароль доступа к тренажёру (или пароль администратора для просмотра отчётов).</p>
             </div>
             """,
             unsafe_allow_html=True,

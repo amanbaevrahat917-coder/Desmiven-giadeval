@@ -1,4 +1,5 @@
 import csv
+import html
 import io
 import json
 import re
@@ -15,6 +16,9 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+# Фиксированная модель (можно переопределить через OPENROUTER_MODEL в Secrets)
+DEFAULT_MODEL = str(st.secrets.get("OPENROUTER_MODEL", "google/gemini-2.5-flash"))
 
 # --- СОВРЕМЕННЫЙ МЕДИЦИНСКИЙ ДИЗАЙН ---
 st.markdown(
@@ -367,13 +371,6 @@ DIFFICULTY_PROFILES = {
     ),
 }
 
-MODEL_OPTIONS = {
-    "Gemini 2.5 Flash (лучший баланс цены и русского языка)": "google/gemini-2.5-flash",
-    "GPT-4o mini (стабильная и недорогая)": "openai/gpt-4o-mini",
-    "Claude 3.5 Haiku (живые естественные диалоги)": "anthropic/claude-3.5-haiku",
-    "OpenRouter Free (бесплатно для первых тестов)": "openrouter/free",
-}
-
 
 # --- ПРОМПТЫ ---
 def build_doctor_prompt(scenario: SpinScenario, difficulty: str) -> str:
@@ -566,10 +563,6 @@ with st.sidebar:
     st.markdown(f"### 👤 {st.session_state.rep_name}")
     st.caption("🔐 Режим руководителя" if st.session_state.get("is_admin") else "💼 Медпредставитель")
 
-    if st.button("🚪 Выйти", use_container_width=True):
-        st.session_state.clear()
-        st.rerun()
-
     st.divider()
     st.markdown("### 🩺 Параметры визита")
 
@@ -580,19 +573,12 @@ with st.sidebar:
     scenario = scenario_map[selected_title]
 
     difficulty = st.radio("Характер врача", list(DIFFICULTY_PROFILES.keys()), index=1)
-    model_label = st.selectbox("Модель ИИ (OpenRouter)", list(MODEL_OPTIONS.keys()))
-    selected_model = MODEL_OPTIONS[model_label]
 
-    col_a, col_b = st.columns(2)
-    with col_a:
-        if st.button("🔄 Новый визит", use_container_width=True):
-            reset_dialog(scenario)
-            st.rerun()
-    with col_b:
-        show_hint = st.toggle("💡 Подсказка", value=False)
+    if st.button("🔄 Новый визит", use_container_width=True):
+        reset_dialog(scenario)
+        st.rerun()
 
     st.divider()
-    # Возможность войти в админ-панель прямо из меню, если зашли как сотрудник
     if not st.session_state.get("is_admin"):
         with st.expander("🔐 Вход для руководителя"):
             adm_try = st.text_input("Пароль админа", type="password", key="adm_side")
@@ -610,7 +596,7 @@ if "messages" not in st.session_state or st.session_state.get("active_scenario_i
     reset_dialog(scenario)
 
 
-# --- ФУНКЦИЯ ОТРИСОВКИ ТРЕНАЖЁРА ---
+# --- ТРЕНАЖЁР ---
 def render_trainer() -> None:
     st.markdown(
         f"""
@@ -633,14 +619,6 @@ def render_trainer() -> None:
         unsafe_allow_html=True,
     )
 
-    if show_hint:
-        with st.expander("📋 Шпаргалка по эталонному СПИН", expanded=True):
-            st.markdown(f"**S (Ситуация):** {scenario.situation_q}")
-            st.markdown(f"**P (Проблема):** {scenario.problem_q}")
-            for i, imp in enumerate(scenario.implication_q, 1):
-                st.markdown(f"**I (Последствия {i}):** {imp}")
-            st.markdown(f"**N (Выгода):** {scenario.need_payoff_q}")
-
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"], avatar="👩‍⚕️" if msg["role"] == "assistant" else "💼"):
             st.write(msg["content"])
@@ -660,7 +638,7 @@ def render_trainer() -> None:
             with st.spinner("Врач отвечает..."):
                 try:
                     stream = client.chat.completions.create(
-                        model=selected_model,
+                        model=DEFAULT_MODEL,
                         messages=api_messages,
                         temperature=0.6,
                         max_tokens=220,
@@ -686,7 +664,7 @@ def render_trainer() -> None:
             with st.spinner("ИИ-тренер оценивает диалог по СПИН..."):
                 try:
                     res = client.chat.completions.create(
-                        model=selected_model,
+                        model=DEFAULT_MODEL,
                         messages=[{"role": "user", "content": build_coach_prompt(scenario, transcript)}],
                         temperature=0.2,
                         max_tokens=900,
@@ -694,7 +672,7 @@ def render_trainer() -> None:
                     ev = parse_json_safe(res.choices[0].message.content)
                     st.session_state.evaluation = ev
                     if save_session(
-                        st.session_state.rep_name, scenario, difficulty, selected_model, st.session_state.messages, ev
+                        st.session_state.rep_name, scenario, difficulty, DEFAULT_MODEL, st.session_state.messages, ev
                     ):
                         st.toast("Результат и переписка сохранены", icon="✅")
                 except Exception as exc:
@@ -706,7 +684,7 @@ def render_trainer() -> None:
         st.markdown(
             f"""
             <div class="coach-box">
-                <strong>Итог визита ({ev.get('overall_score', 0)}/10):</strong> {ev.get('verdict', '')}
+                <strong>Итог визита ({ev.get('overall_score', 0)}/10):</strong> {html.escape(str(ev.get('verdict', '')))}
             </div>
             <div class="score-grid">
                 <div class="score-card"><div class="val">{sc.get('S', 0)}/10</div><div class="lbl">S · Ситуация</div></div>
@@ -759,7 +737,6 @@ def render_admin_panel() -> None:
         st.info("Пока нет завершённых тренировок.")
         return
 
-    # Фильтры
     f1, f2 = st.columns(2)
     reps = ["Все сотрудники"] + sorted({r.get("rep_name", "Без имени") for r in rows})
     drugs = ["Все препараты"] + sorted({r.get("drug", "") for r in rows})
@@ -776,7 +753,6 @@ def render_admin_panel() -> None:
         st.info("По выбранным фильтрам записей нет.")
         return
 
-    # Метрики команды
     avg_score = sum(r.get("overall_score", 0) for r in filtered) / len(filtered)
     unique_reps = len({r.get("rep_name") for r in filtered})
     m1, m2, m3 = st.columns(3)
@@ -784,7 +760,6 @@ def render_admin_panel() -> None:
     m2.metric("Сотрудников", unique_reps)
     m3.metric("Средний балл", f"{avg_score:.1f} / 10")
 
-    # Кнопка скачивания CSV для Excel
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=";")
     writer.writerow(["Дата", "Сотрудник", "Препарат", "Сценарий", "Сложность", "Итог", "S", "P", "I", "N", "Клиника", "Вывод"])
@@ -817,7 +792,7 @@ def render_admin_panel() -> None:
         header = f"{badge} | {r.get('rep_name')} · {r.get('drug')} — {r.get('scenario_title')} ({dt})"
         with st.expander(header):
             st.markdown(
-                f"**Характер врача:** {r.get('difficulty')} · **Модель:** `{r.get('model_used')}`  \n"
+                f"**Характер врача:** {r.get('difficulty')}  \n"
                 f"**Баллы:** S={r.get('score_s')} · P={r.get('score_p')} · "
                 f"I={r.get('score_i')} · N={r.get('score_n')} · Клиника={r.get('score_clinical')}"
             )
@@ -829,10 +804,11 @@ def render_admin_panel() -> None:
 
             st.markdown("#### 💬 Полная переписка визита")
             for m in r.get("transcript") or []:
+                safe_text = html.escape(str(m.get("content", "")))
                 if m.get("role") == "user":
-                    st.markdown(f'<div class="msg-mp"><strong>💼 МП:</strong> {m.get("content", "")}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="msg-mp"><strong>💼 МП:</strong> {safe_text}</div>', unsafe_allow_html=True)
                 else:
-                    st.markdown(f'<div class="msg-doc"><strong>👩‍⚕️ Врач:</strong> {m.get("content", "")}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="msg-doc"><strong>👩‍⚕️ Врач:</strong> {safe_text}</div>', unsafe_allow_html=True)
 
 
 # --- МАРШРУТИЗАЦИЯ ВКЛАДОК ---

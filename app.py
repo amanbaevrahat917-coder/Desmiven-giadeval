@@ -17,10 +17,10 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Фиксированная модель (можно поменять через OPENROUTER_MODEL в Secrets)
 DEFAULT_MODEL = str(st.secrets.get("OPENROUTER_MODEL", "google/gemini-2.5-flash"))
+DOCTOR_DIFFICULTY = "Доброжелательный"
 
-# --- АДАПТИВНЫЙ ДИЗАЙН (ПОД ТЁМНУЮ И СВЕТЛУЮ ТЕМУ + МОБИЛЬНЫЕ) ---
+# --- АДАПТИВНЫЙ ДИЗАЙН (ТЁМНАЯ И СВЕТЛАЯ ТЕМА + МОБИЛЬНЫЕ) ---
 st.markdown(
     """
 <style>
@@ -31,11 +31,10 @@ html, body, [class*="css"] {
 }
 .block-container {
     padding-top: 1.25rem;
-    padding-bottom: 2.5rem;
+    padding-bottom: 5rem;
     max-width: 1080px;
 }
 
-/* Спокойная бирюзовая кнопка вместо стандартной красной */
 button[kind="primary"],
 div[data-testid="stFormSubmitButton"] > button {
     background-color: #0F766E !important;
@@ -50,7 +49,6 @@ div[data-testid="stFormSubmitButton"] > button:hover {
     border-color: #0D9488 !important;
 }
 
-/* Шапка экрана входа — мягкая, подстраивается под тему */
 .login-header {
     background: var(--secondary-background-color);
     border: 1px solid rgba(148, 163, 184, 0.22);
@@ -83,13 +81,12 @@ div[data-testid="stFormSubmitButton"] > button:hover {
     opacity: 0.75;
 }
 
-/* Карточка визита */
 .visit-hero {
     background: linear-gradient(135deg, #0F766E 0%, #115E59 100%);
     color: #FFFFFF;
-    padding: 1.25rem 1.45rem;
+    padding: 1.2rem 1.4rem;
     border-radius: 16px;
-    margin-bottom: 1rem;
+    margin-bottom: 0.9rem;
 }
 .visit-hero h2 {
     margin: 0 0 0.3rem 0;
@@ -106,7 +103,7 @@ div[data-testid="stFormSubmitButton"] > button:hover {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
-    margin-top: 0.8rem;
+    margin-top: 0.75rem;
 }
 .meta-pill {
     background: rgba(255, 255, 255, 0.16);
@@ -118,7 +115,6 @@ div[data-testid="stFormSubmitButton"] > button:hover {
     font-weight: 500;
 }
 
-/* Этапы СПИН — адаптивные под тёмную/светлую тему */
 .spin-bar {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -129,7 +125,7 @@ div[data-testid="stFormSubmitButton"] > button:hover {
     background: var(--secondary-background-color);
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 12px;
-    padding: 0.6rem 0.5rem;
+    padding: 0.55rem 0.5rem;
     text-align: center;
 }
 .spin-step .letter {
@@ -152,7 +148,6 @@ div[data-testid="stFormSubmitButton"] > button:hover {
     font-weight: 500;
 }
 
-/* Карточки оценок */
 .score-grid {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -202,7 +197,6 @@ div[data-testid="stFormSubmitButton"] > button:hover {
     color: var(--text-color);
 }
 
-/* Адаптация под экраны телефонов */
 @media (max-width: 640px) {
     .spin-bar { grid-template-columns: repeat(2, 1fr); }
     .score-grid { grid-template-columns: repeat(3, 1fr); }
@@ -400,25 +394,9 @@ SCENARIOS: List[SpinScenario] = [
     ),
 ]
 
-DIFFICULTY_PROFILES = {
-    "Доброжелательный": (
-        "Ты открыта к диалогу, спокойно отвечаешь на вопросы медпредставителя, "
-        "но придерживаешься своего привычного препарата, пока не услышишь веские клинические аргументы."
-    ),
-    "Занятой": (
-        "У тебя в коридоре ждут пациенты, поэтому ты отвечаешь очень кратко (1–2 фразы), "
-        "не любишь долгих лекций и ценишь чёткие вопросы по сути."
-    ),
-    "Скептик": (
-        "Ты опытный врач, привыкла к проверенному препарату и скептически относишься к смене схемы. "
-        "Возражаешь («Меня и текущий препарат устраивает», «Пациенты не жаловались»), "
-        "пока медпред не раскроет проблему и последствия через сильные проблемные и извлекающие вопросы."
-    ),
-}
-
 
 # --- ПРОМПТЫ ---
-def build_doctor_prompt(scenario: SpinScenario, difficulty: str) -> str:
+def build_doctor_prompt(scenario: SpinScenario) -> str:
     return f"""Ты играешь роль реального практикующего врача на визите медицинского представителя в Казахстане.
 
 ПРОФИЛЬ ВРАЧА:
@@ -426,7 +404,7 @@ def build_doctor_prompt(scenario: SpinScenario, difficulty: str) -> str:
 - Специальность: {scenario.specialty}
 - Тема визита: {scenario.indication}
 - Препарат, который ты обычно назначаешь сейчас: {scenario.competitor}
-- Характер ({difficulty}): {DIFFICULTY_PROFILES[difficulty]}
+- Характер: доброжелательная и открытая к диалогу, спокойно отвечаешь на вопросы медпредставителя, но придерживаешься своего привычного препарата, пока не услышишь веские клинические аргументы.
 
 КЛИНИЧЕСКИЙ КОНТЕКСТ (ты знаешь медицину, но НЕ выкладываешь проблемы сама, пока медпред не задаст правильный вопрос):
 {scenario.problem_context}
@@ -436,7 +414,7 @@ def build_doctor_prompt(scenario: SpinScenario, difficulty: str) -> str:
 2. Длина ответа: строго 1–3 коротких предложения. Без списков, заголовков и лекций.
 3. НИКОГДА не выходи из роли и не упоминай слова «СПИН», «сценарий» или «ИИ».
 4. Если медпред спрашивает, что ты назначаешь сейчас — назови «{scenario.competitor}».
-5. Если медпред сразу начинает рекламировать «{scenario.drug}» без вопросов о проблемах и последствиях — вежливо скажи, что привыкла к «{scenario.competitor}» и не видишь смысла менять схему.
+5. Если медпред сразу начинает рекламировать «{scenario.drug}» без вопросов о проблемах и последствиях — вежливо скажи, что привыкла к «{scenario.competitor}» и пока не видишь причины менять схему.
 6. Если медпред задаёт точный Проблемный или Усугубляющий вопрос — кратко и по-врачебному подтверди клинический риск или жалобы пациентов.
 7. Если медпред грамотно провёл тебя через проблему, последствия и задал вопрос о выгоде решения — прояви интерес и согласись рассмотреть «{scenario.drug}».
 """
@@ -500,7 +478,7 @@ def get_supabase() -> Optional[Client]:
 
 
 def save_session(
-    rep_name: str, scenario: SpinScenario, difficulty: str, model: str, messages: List[Dict], ev: Dict[str, Any]
+    rep_name: str, scenario: SpinScenario, model: str, messages: List[Dict], ev: Dict[str, Any]
 ) -> bool:
     sb = get_supabase()
     if sb is None:
@@ -512,7 +490,7 @@ def save_session(
                 "rep_name": rep_name.strip() or "Без имени",
                 "drug": scenario.drug,
                 "scenario_title": scenario.title,
-                "difficulty": difficulty,
+                "difficulty": DOCTOR_DIFFICULTY,
                 "model_used": model,
                 "overall_score": int(ev.get("overall_score", 0)),
                 "score_s": int(sc.get("S", 0)),
@@ -541,7 +519,7 @@ def reset_dialog(scenario: SpinScenario) -> None:
     st.session_state.messages = [
         {
             "role": "assistant",
-            "content": "Здравствуйте! Проходите, присаживайтесь. У меня буквально 3–4 минуты до следующего пациента — слушаю вас.",
+            "content": "Здравствуйте! Проходите, присаживайтесь. Слушаю вас.",
         }
     ]
     st.session_state.evaluation = None
@@ -606,6 +584,10 @@ with st.sidebar:
     st.markdown(f"### 👤 {st.session_state.rep_name}")
     st.caption("🔐 Режим руководителя" if st.session_state.get("is_admin") else "💼 Медпредставитель")
 
+    page = "💬 Тренировка визита"
+    if st.session_state.get("is_admin"):
+        page = st.radio("Раздел", ["📊 Панель руководителя", "💬 Тренировка визита"], index=0)
+
     st.divider()
     st.markdown("### 🩺 Параметры визита")
 
@@ -614,8 +596,6 @@ with st.sidebar:
     scenario_map = {s.title: s for s in drug_scenarios}
     selected_title = st.selectbox("Сценарий (конкурент)", list(scenario_map.keys()))
     scenario = scenario_map[selected_title]
-
-    difficulty = st.radio("Характер врача", list(DIFFICULTY_PROFILES.keys()), index=1)
 
     if st.button("🔄 Новый визит", use_container_width=True):
         reset_dialog(scenario)
@@ -639,122 +619,7 @@ if "messages" not in st.session_state or st.session_state.get("active_scenario_i
     reset_dialog(scenario)
 
 
-# --- ТРЕНАЖЁР ---
-def render_trainer() -> None:
-    st.markdown(
-        f"""
-        <div class="visit-hero">
-            <h2>Визит к врачу: {scenario.doctor_name}</h2>
-            <p>{scenario.specialty} · Показание: {scenario.indication}</p>
-            <div class="meta-pills">
-                <span class="meta-pill">💊 Препарат: {scenario.drug}</span>
-                <span class="meta-pill">⚔️ Назначает сейчас: {scenario.competitor}</span>
-                <span class="meta-pill">🎭 Характер: {difficulty}</span>
-            </div>
-        </div>
-        <div class="spin-bar">
-            <div class="spin-step"><span class="letter">S</span><span class="label">Ситуация</span></div>
-            <div class="spin-step"><span class="letter">P</span><span class="label">Проблема</span></div>
-            <div class="spin-step"><span class="letter">I</span><span class="label">Последствия</span></div>
-            <div class="spin-step"><span class="letter">N</span><span class="label">Выгода решения</span></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    for msg in st.session_state.messages:
-        with st.chat_message(msg["role"], avatar="👩‍⚕️" if msg["role"] == "assistant" else "💼"):
-            st.write(msg["content"])
-
-    user_input = st.chat_input("Напишите реплику врачу...")
-    if user_input:
-        st.session_state.messages.append({"role": "user", "content": user_input})
-        with st.chat_message("user", avatar="💼"):
-            st.write(user_input)
-
-        client = get_ai_client()
-        api_messages = [
-            {"role": "system", "content": build_doctor_prompt(scenario, difficulty)}
-        ] + st.session_state.messages
-
-        with st.chat_message("assistant", avatar="👩‍⚕️"):
-            with st.spinner("Врач отвечает..."):
-                try:
-                    stream = client.chat.completions.create(
-                        model=DEFAULT_MODEL,
-                        messages=api_messages,
-                        temperature=0.6,
-                        max_tokens=220,
-                        stream=True,
-                    )
-                    reply = st.write_stream(
-                        chunk.choices[0].delta.content or ""
-                        for chunk in stream
-                        if chunk.choices and chunk.choices[0].delta
-                    )
-                except Exception as exc:
-                    reply = f"Ошибка OpenRouter: {exc}"
-                    st.error(reply)
-        st.session_state.messages.append({"role": "assistant", "content": reply})
-
-    if sum(1 for m in st.session_state.messages if m["role"] == "user") >= 2:
-        st.divider()
-        if st.button("🏁 Завершить визит и получить оценку ИИ", type="primary", use_container_width=True):
-            client = get_ai_client()
-            transcript = "\n".join(
-                f"{'МП' if m['role'] == 'user' else 'Врач'}: {m['content']}" for m in st.session_state.messages
-            )
-            with st.spinner("ИИ-тренер оценивает диалог по СПИН..."):
-                try:
-                    res = client.chat.completions.create(
-                        model=DEFAULT_MODEL,
-                        messages=[{"role": "user", "content": build_coach_prompt(scenario, transcript)}],
-                        temperature=0.2,
-                        max_tokens=900,
-                    )
-                    ev = parse_json_safe(res.choices[0].message.content)
-                    st.session_state.evaluation = ev
-                    if save_session(
-                        st.session_state.rep_name, scenario, difficulty, DEFAULT_MODEL, st.session_state.messages, ev
-                    ):
-                        st.toast("Результат и переписка сохранены", icon="✅")
-                except Exception as exc:
-                    st.error(f"Не удалось получить разбор: {exc}")
-
-    if st.session_state.get("evaluation"):
-        ev = st.session_state.evaluation
-        sc = ev.get("scores", {})
-        st.markdown(
-            f"""
-            <div class="coach-box">
-                <strong>Итог визита ({ev.get('overall_score', 0)}/10):</strong> {html.escape(str(ev.get('verdict', '')))}
-            </div>
-            <div class="score-grid">
-                <div class="score-card"><div class="val">{sc.get('S', 0)}/10</div><div class="lbl">S · Ситуация</div></div>
-                <div class="score-card"><div class="val">{sc.get('P', 0)}/10</div><div class="lbl">P · Проблема</div></div>
-                <div class="score-card"><div class="val">{sc.get('I', 0)}/10</div><div class="lbl">I · Последствия</div></div>
-                <div class="score-card"><div class="val">{sc.get('N', 0)}/10</div><div class="lbl">N · Выгода</div></div>
-                <div class="score-card"><div class="val">{sc.get('clinical', 0)}/10</div><div class="lbl">Клиника</div></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        col1, col2 = st.columns(2)
-        with col1:
-            st.markdown("#### ✅ Что получилось хорошо")
-            for item in ev.get("strengths", []):
-                st.markdown(f"- {item}")
-        with col2:
-            st.markdown("#### 🎯 Что упущено из СПИН")
-            for item in ev.get("missed_points", []):
-                st.markdown(f"- {item}")
-        if ev.get("better_phrases"):
-            st.markdown("#### 💬 Как можно было сказать сильнее")
-            for phrase in ev["better_phrases"]:
-                st.info(phrase)
-
-
-# --- ПАНЕЛЬ РУКОВОДИТЕЛЯ (ТОЛЬКО ДЛЯ АДМИНА) ---
+# --- ПАНЕЛЬ РУКОВОДИТЕЛЯ ---
 def render_admin_panel() -> None:
     st.subheader("📊 Результаты сотрудников и история переписок")
     sb = get_supabase()
@@ -805,14 +670,13 @@ def render_admin_panel() -> None:
 
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=";")
-    writer.writerow(["Дата", "Сотрудник", "Препарат", "Сценарий", "Сложность", "Итог", "S", "P", "I", "N", "Клиника", "Вывод"])
+    writer.writerow(["Дата", "Сотрудник", "Препарат", "Сценарий", "Итог", "S", "P", "I", "N", "Клиника", "Вывод"])
     for r in filtered:
         writer.writerow([
             str(r.get("created_at", ""))[:16].replace("T", " "),
             r.get("rep_name", ""),
             r.get("drug", ""),
             r.get("scenario_title", ""),
-            r.get("difficulty", ""),
             r.get("overall_score", 0),
             r.get("score_s", 0),
             r.get("score_p", 0),
@@ -835,7 +699,6 @@ def render_admin_panel() -> None:
         header = f"{badge} | {r.get('rep_name')} · {r.get('drug')} — {r.get('scenario_title')} ({dt})"
         with st.expander(header):
             st.markdown(
-                f"**Характер врача:** {r.get('difficulty')}  \n"
                 f"**Баллы:** S={r.get('score_s')} · P={r.get('score_p')} · "
                 f"I={r.get('score_i')} · N={r.get('score_n')} · Клиника={r.get('score_clinical')}"
             )
@@ -854,12 +717,110 @@ def render_admin_panel() -> None:
                     st.markdown(f'<div class="msg-doc"><strong>👩‍⚕️ Врач:</strong> {safe_text}</div>', unsafe_allow_html=True)
 
 
-# --- МАРШРУТИЗАЦИЯ ВКЛАДОК ---
-if st.session_state.get("is_admin"):
-    tab1, tab2 = st.tabs(["📊 Панель руководителя", "💬 Тренировка визита"])
-    with tab1:
-        render_admin_panel()
-    with tab2:
-        render_trainer()
+# --- МАРШРУТИЗАЦИЯ (БЕЗ st.tabs, ЧТОБЫ ПОЛЕ ВВОДА ВСЕГДА БЫЛО ВНИЗУ) ---
+if page == "📊 Панель руководителя":
+    render_admin_panel()
 else:
-    render_trainer()
+    st.markdown(
+        f"""
+        <div class="visit-hero">
+            <h2>Визит к врачу: {scenario.doctor_name}</h2>
+            <p>{scenario.specialty} · Показание: {scenario.indication}</p>
+            <div class="meta-pills">
+                <span class="meta-pill">💊 Препарат: {scenario.drug}</span>
+                <span class="meta-pill">⚔️ Назначает сейчас: {scenario.competitor}</span>
+            </div>
+        </div>
+        <div class="spin-bar">
+            <div class="spin-step"><span class="letter">S</span><span class="label">Ситуация</span></div>
+            <div class="spin-step"><span class="letter">P</span><span class="label">Проблема</span></div>
+            <div class="spin-step"><span class="letter">I</span><span class="label">Последствия</span></div>
+            <div class="spin-step"><span class="letter">N</span><span class="label">Выгода решения</span></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Все сообщения чата
+    for msg in st.session_state.messages:
+        with st.chat_message(msg["role"], avatar="👩‍⚕️" if msg["role"] == "assistant" else "💼"):
+            st.write(msg["content"])
+
+    # Кнопка завершения визита и разбор (над закреплённым полем ввода)
+    if sum(1 for m in st.session_state.messages if m["role"] == "user") >= 2:
+        st.divider()
+        if st.button("🏁 Завершить визит и получить оценку ИИ", type="primary", use_container_width=True):
+            client = get_ai_client()
+            transcript = "\n".join(
+                f"{'МП' if m['role'] == 'user' else 'Врач'}: {m['content']}" for m in st.session_state.messages
+            )
+            with st.spinner("ИИ-тренер оценивает диалог по СПИН..."):
+                try:
+                    res = client.chat.completions.create(
+                        model=DEFAULT_MODEL,
+                        messages=[{"role": "user", "content": build_coach_prompt(scenario, transcript)}],
+                        temperature=0.2,
+                        max_tokens=900,
+                    )
+                    ev = parse_json_safe(res.choices[0].message.content)
+                    st.session_state.evaluation = ev
+                    if save_session(
+                        st.session_state.rep_name, scenario, DEFAULT_MODEL, st.session_state.messages, ev
+                    ):
+                        st.toast("Результат и переписка сохранены", icon="✅")
+                except Exception as exc:
+                    st.error(f"Не удалось получить разбор: {exc}")
+
+    if st.session_state.get("evaluation"):
+        ev = st.session_state.evaluation
+        sc = ev.get("scores", {})
+        st.markdown(
+            f"""
+            <div class="coach-box">
+                <strong>Итог визита ({ev.get('overall_score', 0)}/10):</strong> {html.escape(str(ev.get('verdict', '')))}
+            </div>
+            <div class="score-grid">
+                <div class="score-card"><div class="val">{sc.get('S', 0)}/10</div><div class="lbl">S · Ситуация</div></div>
+                <div class="score-card"><div class="val">{sc.get('P', 0)}/10</div><div class="lbl">P · Проблема</div></div>
+                <div class="score-card"><div class="val">{sc.get('I', 0)}/10</div><div class="lbl">I · Последствия</div></div>
+                <div class="score-card"><div class="val">{sc.get('N', 0)}/10</div><div class="lbl">N · Выгода</div></div>
+                <div class="score-card"><div class="val">{sc.get('clinical', 0)}/10</div><div class="lbl">Клиника</div></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        col1, col2 = st.columns(2)
+        with col1:
+            st.markdown("#### ✅ Что получилось хорошо")
+            for item in ev.get("strengths", []):
+                st.markdown(f"- {item}")
+        with col2:
+            st.markdown("#### 🎯 Что упущено из СПИН")
+            for item in ev.get("missed_points", []):
+                st.markdown(f"- {item}")
+        if ev.get("better_phrases"):
+            st.markdown("#### 💬 Как можно было сказать сильнее")
+            for phrase in ev["better_phrases"]:
+                st.info(phrase)
+
+    # Поле ввода на верхнем уровне — всегда жёстко закреплено внизу экрана
+    user_input = st.chat_input("Напишите реплику врачу...")
+    if user_input:
+        st.session_state.messages.append({"role": "user", "content": user_input})
+        client = get_ai_client()
+        api_messages = [
+            {"role": "system", "content": build_doctor_prompt(scenario)}
+        ] + st.session_state.messages
+        with st.spinner("Врач отвечает..."):
+            try:
+                res = client.chat.completions.create(
+                    model=DEFAULT_MODEL,
+                    messages=api_messages,
+                    temperature=0.6,
+                    max_tokens=220,
+                )
+                reply = res.choices[0].message.content
+            except Exception as exc:
+                reply = f"Ошибка OpenRouter: {exc}"
+        st.session_state.messages.append({"role": "assistant", "content": reply})
+        st.rerun()

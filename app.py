@@ -509,6 +509,18 @@ def save_session(
         return False
 
 
+def delete_session(session_id: int) -> bool:
+    sb = get_supabase()
+    if sb is None:
+        return False
+    try:
+        sb.table("spin_sessions").delete().eq("id", session_id).execute()
+        return True
+    except Exception as exc:
+        st.error(f"Не удалось удалить запись: {exc}")
+        return False
+
+
 def parse_json_safe(raw: str) -> Dict:
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip())
     match = re.search(r"\{.*\}", cleaned, re.DOTALL)
@@ -647,7 +659,7 @@ def render_admin_panel() -> None:
 
     f1, f2 = st.columns(2)
     reps = ["Все сотрудники"] + sorted({r.get("rep_name", "Без имени") for r in rows})
-    drugs = ["Все препараты"] + sorted({r.get("drug", "") for r in rows})
+    drugs = ["Все препараты", "Десмивен", "Гиадеваль"]
     chosen_rep = f1.selectbox("Фильтр по сотруднику", reps)
     chosen_drug = f2.selectbox("Фильтр по препарату", drugs)
 
@@ -694,6 +706,7 @@ def render_admin_panel() -> None:
 
     st.divider()
     for r in filtered:
+        row_id = r.get("id")
         dt = str(r.get("created_at", ""))[:16].replace("T", " ")
         badge = score_badge(int(r.get("overall_score", 0)))
         header = f"{badge} | {r.get('rep_name')} · {r.get('drug')} — {r.get('scenario_title')} ({dt})"
@@ -716,8 +729,15 @@ def render_admin_panel() -> None:
                 else:
                     st.markdown(f'<div class="msg-doc"><strong>👩‍⚕️ Врач:</strong> {safe_text}</div>', unsafe_allow_html=True)
 
+            if row_id is not None:
+                st.divider()
+                if st.button("🗑️ Удалить эту запись", key=f"del_{row_id}"):
+                    if delete_session(row_id):
+                        st.toast("Запись удалена", icon="🗑️")
+                        st.rerun()
 
-# --- МАРШРУТИЗАЦИЯ (БЕЗ st.tabs, ЧТОБЫ ПОЛЕ ВВОДА ВСЕГДА БЫЛО ВНИЗУ) ---
+
+# --- МАРШРУТИЗАЦИЯ ---
 if page == "📊 Панель руководителя":
     render_admin_panel()
 else:
@@ -741,12 +761,10 @@ else:
         unsafe_allow_html=True,
     )
 
-    # Все сообщения чата
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"], avatar="👩‍⚕️" if msg["role"] == "assistant" else "💼"):
             st.write(msg["content"])
 
-    # Кнопка завершения визита и разбор (над закреплённым полем ввода)
     if sum(1 for m in st.session_state.messages if m["role"] == "user") >= 2:
         st.divider()
         if st.button("🏁 Завершить визит и получить оценку ИИ", type="primary", use_container_width=True):
@@ -803,7 +821,6 @@ else:
             for phrase in ev["better_phrases"]:
                 st.info(phrase)
 
-    # Поле ввода на верхнем уровне — всегда жёстко закреплено внизу экрана
     user_input = st.chat_input("Напишите реплику врачу...")
     if user_input:
         st.session_state.messages.append({"role": "user", "content": user_input})

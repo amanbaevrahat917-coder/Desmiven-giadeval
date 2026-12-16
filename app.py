@@ -3,14 +3,12 @@ import html
 import io
 import json
 import re
-import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-import requests
 import streamlit as st
 from openai import OpenAI
+from supabase import Client, create_client
 
 st.set_page_config(
     page_title="СПИН ИИ-тренажёр | Десмивен и Гиадеваль",
@@ -21,7 +19,6 @@ st.set_page_config(
 
 DEFAULT_MODEL = str(st.secrets.get("OPENROUTER_MODEL", "google/gemini-2.5-flash"))
 DOCTOR_DIFFICULTY = "Доброжелательный"
-LOCAL_TZ = timezone(timedelta(hours=5))
 
 # --- АДАПТИВНЫЙ ДИЗАЙН (ТЁМНАЯ И СВЕТЛАЯ ТЕМА + МОБИЛЬНЫЕ) ---
 st.markdown(
@@ -455,7 +452,7 @@ def build_coach_prompt(scenario: SpinScenario, transcript_text: str) -> str:
 """
 
 
-# --- OPENROUTER И JSONBIN ---
+# --- OPENROUTER И SUPABASE ---
 def get_ai_client() -> OpenAI:
     api_key = st.secrets.get("OPENROUTER_API_KEY", "")
     if not api_key or "ваш_ключ" in api_key:
@@ -468,103 +465,56 @@ def get_ai_client() -> OpenAI:
     )
 
 
-def get_jsonbin_config() -> Optional[Dict[str, str]]:
+@st.cache_resource
+def get_supabase() -> Optional[Client]:
     try:
-        bin_id = str(st.secrets.get("JSONBIN_BIN_ID", "")).strip()
-        api_key = str(st.secrets.get("JSONBIN_API_KEY", "")).strip()
-        if not bin_id or not api_key or "твой_" in bin_id or "твой_" in api_key:
+        url = st.secrets.get("SUPABASE_URL", "")
+        key = st.secrets.get("SUPABASE_KEY", "")
+        if not url or not key or "ваш-проект" in url:
             return None
-        return {
-            "url": f"https://api.jsonbin.io/v3/b/{bin_id}",
-            "api_key": api_key,
-        }
+        return create_client(url, key)
     except Exception:
         return None
-
-
-def _jsonbin_headers(api_key: str) -> Dict[str, str]:
-    return {
-        "X-Master-Key": api_key,
-        "Content-Type": "application/json",
-    }
-
-
-def load_sessions() -> List[Dict[str, Any]]:
-    cfg = get_jsonbin_config()
-    if cfg is None:
-        return []
-    res = requests.get(
-        f"{cfg['url']}/latest",
-        headers=_jsonbin_headers(cfg["api_key"]),
-        timeout=15,
-    )
-    res.raise_for_status()
-    record = res.json().get("record", {})
-    if isinstance(record, dict):
-        rows = record.get("results") or record.get("sessions") or []
-    elif isinstance(record, list):
-        rows = record
-    else:
-        rows = []
-    if not isinstance(rows, list):
-        return []
-    return sorted(rows, key=lambda r: str(r.get("created_at", "")), reverse=True)
-
-
-def write_sessions(rows: List[Dict[str, Any]]) -> None:
-    cfg = get_jsonbin_config()
-    if cfg is None:
-        raise RuntimeError("JSONBin не настроен в Secrets.")
-    res = requests.put(
-        cfg["url"],
-        json={"results": rows},
-        headers=_jsonbin_headers(cfg["api_key"]),
-        timeout=15,
-    )
-    res.raise_for_status()
 
 
 def save_session(
     rep_name: str, scenario: SpinScenario, model: str, messages: List[Dict], ev: Dict[str, Any]
 ) -> bool:
-    if get_jsonbin_config() is None:
+    sb = get_supabase()
+    if sb is None:
         return False
     sc = ev.get("scores", {})
-    new_row = {
-        "id": str(uuid.uuid4()),
-        "created_at": datetime.now(LOCAL_TZ).strftime("%Y-%m-%d %H:%M"),
-        "rep_name": rep_name.strip() or "Без имени",
-        "drug": scenario.drug,
-        "scenario_title": scenario.title,
-        "difficulty": DOCTOR_DIFFICULTY,
-        "model_used": model,
-        "overall_score": int(ev.get("overall_score", 0)),
-        "score_s": int(sc.get("S", 0)),
-        "score_p": int(sc.get("P", 0)),
-        "score_i": int(sc.get("I", 0)),
-        "score_n": int(sc.get("N", 0)),
-        "score_clinical": int(sc.get("clinical", 0)),
-        "verdict": ev.get("verdict", ""),
-        "feedback_json": ev,
-        "transcript": messages,
-    }
     try:
-        rows = load_sessions()
-        rows.insert(0, new_row)
-        write_sessions(rows)
+        sb.table("spin_sessions").insert(
+            {
+                "rep_name": rep_name.strip() or "Без имени",
+                "drug": scenario.drug,
+                "scenario_title": scenario.title,
+                "difficulty": DOCTOR_DIFFICULTY,
+                "model_used": model,
+                "overall_score": int(ev.get("overall_score", 0)),
+                "score_s": int(sc.get("S", 0)),
+                "score_p": int(sc.get("P", 0)),
+                "score_i": int(sc.get("I", 0)),
+                "score_n": int(sc.get("N", 0)),
+                "score_clinical": int(sc.get("clinical", 0)),
+                "verdict": ev.get("verdict", ""),
+                "feedback_json": ev,
+                "transcript": messages,
+            }
+        ).execute()
         return True
     except Exception as exc:
-        st.warning(f"Не удалось сохранить в JSONBin: {exc}")
+        st.warning(f"Не удалось сохранить в Supabase: {exc}")
         return False
 
 
-def delete_session(session_id: Any) -> bool:
-    if get_jsonbin_config() is None:
+def delete_session(session_id: int) -> bool:
+    sb = get_supabase()
+    if sb is None:
         return False
     try:
-        rows = load_sessions()
-        updated = [r for r in rows if str(r.get("id")) != str(session_id)]
-        write_sessions(updated)
+        sb.table("spin_sessions").delete().eq("id", session_id).execute()
         return True
     except Exception as exc:
         st.error(f"Не удалось удалить запись: {exc}")
@@ -674,7 +624,7 @@ with st.sidebar:
                 else:
                     st.error("Неверный пароль админа.")
 
-    st.caption("🟢 JSONBin подключён" if get_jsonbin_config() else "🟡 JSONBin не настроен")
+    st.caption("🟢 Supabase подключён" if get_supabase() else "🟡 Supabase не настроен")
 
 
 if "messages" not in st.session_state or st.session_state.get("active_scenario_id") != scenario.id:
@@ -684,14 +634,23 @@ if "messages" not in st.session_state or st.session_state.get("active_scenario_i
 # --- ПАНЕЛЬ РУКОВОДИТЕЛЯ ---
 def render_admin_panel() -> None:
     st.subheader("📊 Результаты сотрудников и история переписок")
-    if get_jsonbin_config() is None:
-        st.warning("Подключите JSONBin в Secrets, чтобы видеть историю сотрудников.")
+    sb = get_supabase()
+    if sb is None:
+        st.warning("Подключите Supabase в Secrets, чтобы видеть историю сотрудников.")
         return
 
     try:
-        rows = load_sessions()[:200]
+        rows = (
+            sb.table("spin_sessions")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(200)
+            .execute()
+            .data
+            or []
+        )
     except Exception as exc:
-        st.error(f"Ошибка загрузки из JSONBin: {exc}")
+        st.error(f"Ошибка загрузки из Supabase: {exc}")
         return
 
     if not rows:
@@ -746,7 +705,7 @@ def render_admin_panel() -> None:
     )
 
     st.divider()
-    for idx, r in enumerate(filtered):
+    for r in filtered:
         row_id = r.get("id")
         dt = str(r.get("created_at", ""))[:16].replace("T", " ")
         badge = score_badge(int(r.get("overall_score", 0)))
@@ -772,7 +731,7 @@ def render_admin_panel() -> None:
 
             if row_id is not None:
                 st.divider()
-                if st.button("🗑️ Удалить эту запись", key=f"del_{row_id}_{idx}"):
+                if st.button("🗑️ Удалить эту запись", key=f"del_{row_id}"):
                     if delete_session(row_id):
                         st.toast("Запись удалена", icon="🗑️")
                         st.rerun()
